@@ -1,0 +1,67 @@
+# Compose "profiles" (dev / prod) decide WHICH services start.
+# SPRING_PROFILES_ACTIVE decides which SPRING profile the app uses inside the container.
+#
+#   docker compose --profile dev  up --build -d     -> app-dev  (H2)              http://localhost:8080
+#   docker compose --profile prod up --build -d     -> mysql + app-prod (MySQL)   http://localhost:8081
+
+services:
+  # ================= DEV =================
+  app-dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      args:
+        APP_PROFILE: dev            # Step 2: image profile-docker-app:dev
+    image: profile-docker-app:dev
+    container_name: profile-app-dev
+    environment:
+      SPRING_PROFILES_ACTIVE: dev   # Step 1: profile selected by environment variable
+    ports:
+      - "8080:8080"
+
+  # ================= PROD =================
+  mysql:
+    profiles: ["prod"]
+    image: mysql:8.0
+    container_name: profile-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${DB_NAME:-notesdb}
+      MYSQL_USER: ${DB_USER:-notes_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-notes_pass}
+    ports:
+      - "3309:3306"                 # host 3309 -> container 3306 (avoids clash with a local MySQL)
+    volumes:
+      - profile_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  app-prod:
+    profiles: ["prod"]
+    build:
+      context: .
+      args:
+        APP_PROFILE: prod           # Step 2: image profile-docker-app:prod
+    image: profile-docker-app:prod
+    container_name: profile-app-prod
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod  # Step 1
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-notesdb}
+      DB_USER: ${DB_USER:-notes_user}
+      DB_PASSWORD: ${DB_PASSWORD:-notes_pass}
+    ports:
+      - "8081:8080"                 # prod on 8081 so dev and prod can run side by side
+
+volumes:
+  profile_mysql_data:

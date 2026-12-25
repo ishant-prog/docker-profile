@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile Docker App</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; background: #f3f4f8; color: #222; }
+  #banner { padding: 14px 20px; color: #fff; font-weight: 600; background: #636e72; }
+  #banner.dev { background: #0984e3; } #banner.prod { background: #d63031; }
+  #banner small { display: block; font-weight: 400; opacity: .9; margin-top: 4px; word-break: break-all; }
+  .wrap { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 3px 12px rgba(0,0,0,.08); margin-bottom: 16px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input { flex: 1 1 160px; padding: 9px; border: 1px solid #ccd; border-radius: 8px; }
+  button { padding: 9px 14px; border: 0; border-radius: 8px; background: #0984e3; color: #fff; cursor: pointer; }
+  li { padding: 8px 0; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; gap: 10px; }
+  li button { background: #d63031; padding: 4px 10px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+</style>
+</head>
+<body>
+<div id="banner">Loading...<small></small></div>
+<div class="wrap">
+  <div class="card">
+    <h3 style="margin-top:0">Add note</h3>
+    <form id="f"><input id="title" placeholder="Title" required><input id="content" placeholder="Content"><button>Add</button></form>
+  </div>
+  <div class="card"><h3 style="margin-top:0">Notes</h3><ul id="list"></ul></div>
+</div>
+<script>
+const banner = document.getElementById("banner"), list = document.getElementById("list");
+
+async function loadInfo() {
+  const info = await (await fetch("/api/info")).json();
+  const profile = (info.activeProfiles[0] || "default");
+  banner.className = profile;
+  banner.firstChild.textContent = info.environmentLabel + "  |  profile: " + profile + "  |  database: " + info.database + " " + info.databaseVersion;
+  banner.querySelector("small").textContent = info.jdbcUrl;
+}
+async function loadNotes() {
+  const notes = await (await fetch("/api/notes")).json();
+  list.innerHTML = "";
+  notes.forEach(n => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = n.title + (n.content ? " - " + n.content : "");
+    const b = document.createElement("button"); b.textContent = "Delete";
+    b.onclick = async () => { await fetch("/api/notes/" + n.id, { method: "DELETE" }); loadNotes(); };
+    li.append(span, b); list.appendChild(li);
+  });
+}
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: title.value, content: content.value }) });
+  e.target.reset(); loadNotes();
+});
+loadInfo(); loadNotes();
+</script>
+</body>
+</html>
